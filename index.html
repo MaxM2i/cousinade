@@ -835,12 +835,13 @@
   <div class="toast" id="toast"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../Creamaxx-logiciels/assets/supabase-config.js"></script>
   <script>
     /* ═════════ CONFIGURATION SUPABASE ═════════
        Renseigner l'URL et la clé publishable/anon du projet Supabase.
        Ne jamais placer la clé service_role dans le navigateur. */
-    const SUPABASE_URL = 'https://VOTRE-PROJET.supabase.co';
-    const SUPABASE_ANON_KEY = 'VOTRE_CLE_PUBLISHABLE_OU_ANON';
+    /* const SUPABASE_URL = 'https://VOTRE-PROJET.supabase.co';
+    const SUPABASE_ANON_KEY = 'VOTRE_CLE_PUBLISHABLE_OU_ANON'; */
     const COUSINADE_SLUG = new URLSearchParams(window.location.search).get('cousinade') || 'cousinade-2027';
     const supabaseReady = !!(window.supabase && SUPABASE_URL.startsWith('https://')
       && !SUPABASE_URL.includes('VOTRE-PROJET') && !SUPABASE_ANON_KEY.includes('VOTRE_CLE'));
