@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cousinade — Plateforme Familiale</title>
   
-  <link href="../assets/favicon.png" rel="icon">
+  <link href="assets/favicon.png" rel="icon">
   <style>
     :root {
       --bg: #0b0f14;
@@ -542,7 +542,7 @@
       <p class="lead" id="loginSub">Bienvenue sur la plateforme familiale. Entrez le mot de passe fourni par les
         organisateurs.</p>
       <label for="pwd">Mot de passe</label>
-      <input type="password" id="pwd" placeholder="Mot de passe"
+      <input type="password" id="pwd" placeholder="••••••••"
         style="text-align:center; font-size:18px; letter-spacing:.2em" />
       <div style="display:flex; gap:16px; justify-content:center; margin-top:12px; font-size:13px; color:var(--muted)">
         <label
@@ -748,9 +748,19 @@
     <section class="view" id="v-admin">
       <div class="wrap">
         <span class="chip"><span class="dot"></span> Console d'administration</span>
+        <div class="card" style="margin:18px 0">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div><h3>🏠 Foyers et membres inscrits</h3>
+              <p class="lead" style="font-size:13px">Vue globale issue de Supabase. L’administrateur peut consulter, modifier et supprimer chaque foyer.</p></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn ghost small" onclick="migrateLocalHouseholdsToSupabase()">⇧ Importer les foyers de cet appareil</button>
+              <button class="btn ghost small" onclick="loadAdminHouseholds()">↻ Actualiser</button>
+            </div>
+          </div>
+          <div id="adminCousinadeControls"></div><div id="adminHouseholds" style="margin-top:14px"><p class="lead">Connectez-vous avec un compte administrateur Supabase pour afficher les foyers.</p></div>
+        </div>
         <h2 style="margin:14px 0 6px">Paramètres de l'événement</h2>
-        <p class="lead">Modifiez les informations, le menu, les options et la date butoir. Tout est sauvegardé
-          localement (base de données JSON exportable).</p>
+        <p class="lead">Modifiez les informations, le menu, les options et la date butoir. Les paramètres de cet écran sont encore conservés localement ; les foyers inscrits sont synchronisés dans Supabase.</p>
 
         <div class="grid" style="grid-template-columns:1fr 1fr; margin-top:22px">
           <div class="card">
@@ -764,7 +774,6 @@
             <textarea id="adPollDates" rows="4"></textarea>
             <label>⏰ Date butoir de validation des menus</label><input id="adDeadline" type="date" />
             <label>Mot de passe du site</label><input id="adPwd" />
-            <label>🔒 Mot de passe administrateur</label><input id="adAdminPwd" />
             <label>🍽 Prix par adulte (€)</label><input id="adPrixAdulte" type="number" min="0" step="0.5" />
             <label>🧒 Prix par enfant (€)</label><input id="adPrixEnfant" type="number" min="0" step="0.5" />
           </div>
@@ -807,7 +816,7 @@
           <h3>🧩 Schéma de la base de données</h3>
           <pre style="color:var(--muted); font-size:12.5px; overflow:auto; margin-top:10px">{
   "event":   { "title", "date", "hours", "place", "host",
-               "password", "adminPassword", "deadline" },
+               "password", "deadline" },
   "poll":    { "dates": [], "votes": { "date": [ { "prenom","nom","membres","email" } ] } },
   "menu":    { "entrees":[], "plats":[], "desserts":[], "fromages":[], "enfants":[] },
   "options": [ { "id", "name", "desc", "type" } ],
@@ -825,13 +834,27 @@
 
   <div class="toast" id="toast"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
-    /* ═════════ BASE DE DONNÉES (localStorage) ═════════ */
+    /* ═════════ CONFIGURATION SUPABASE ═════════
+       Renseigner l'URL et la clé publishable/anon du projet Supabase.
+       Ne jamais placer la clé service_role dans le navigateur. */
+    const SUPABASE_URL = 'https://VOTRE-PROJET.supabase.co';
+    const SUPABASE_ANON_KEY = 'VOTRE_CLE_PUBLISHABLE_OU_ANON';
+    const COUSINADE_SLUG = new URLSearchParams(window.location.search).get('cousinade') || 'cousinade-2027';
+    const supabaseReady = !!(window.supabase && SUPABASE_URL.startsWith('https://')
+      && !SUPABASE_URL.includes('VOTRE-PROJET') && !SUPABASE_ANON_KEY.includes('VOTRE_CLE'));
+    const supabaseClient = supabaseReady
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+    let adminHouseholds = [];
+
+    /* ═════════ BASE DE DONNÉES (localStorage + synchronisation Supabase des foyers) ═════════ */
     const DEFAULT_DB = {
       event: {
         title: "Cousinade 2027", date: "2027-07-03", hours: "12:00 → 23:00",
         place: "Fontaines-sur-Saône", host: "Julien", password: "cousinade2027",
-        adminPassword: "GloireAmax", deadline: "2027-05-15",
+        deadline: "2027-05-15",
         restoNom: "Le Guinguet de la Saône", restoAdresse: "Quai de Saône, Fontaines-sur-Saône",
         restoSite: "https://www.exemple-resto.fr", rib: "FR76 1234 5678 9012 3456 7890 123 — BIC ABCDEFGG",
         prixAdulte: 35, prixEnfant: 18
@@ -887,6 +910,217 @@
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const fmtDate = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
+    /* ═════════ SUPABASE : AUTH ADMIN & GESTION DES FOYERS ═════════ */
+    function requireSupabase() {
+      if (!supabaseReady || !supabaseClient) throw new Error('Supabase n’est pas configuré dans index.html (URL + clé publishable/anon).');
+    }
+    let currentAdminRole = null;
+    let activeCousinadeId = null;
+    let activeCousinadeSlug = COUSINADE_SLUG;
+    let availableCousinades = [];
+
+    async function ensureAdminAccess() {
+      requireSupabase();
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session) {
+        const email = prompt('Connexion administrateur Supabase — adresse e-mail :');
+        if (!email) throw new Error('Connexion annulée');
+        const password = prompt('Mot de passe du compte administrateur Supabase :');
+        if (!password) throw new Error('Mot de passe manquant');
+        const result = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (result.error) throw result.error;
+      }
+      const { data: { user }, error: userError } = await supabaseClient.auth.getUser();
+      if (userError || !user) throw new Error('Session Supabase invalide.');
+
+      // Le rôle global est déterminé côté base, jamais par la seule adresse e-mail côté client.
+      const { data: globalRole, error: globalError } = await supabaseClient
+        .from('Couz_admins_global').select('user_id')
+        .eq('user_id', user.id).maybeSingle();
+      if (globalError) throw globalError;
+
+      if (globalRole) {
+        currentAdminRole = 'global';
+        const { data: events, error } = await supabaseClient
+          .from('Couz_cousinades').select('id,name,slug').order('name');
+        if (error) throw error;
+        availableCousinades = events || [];
+        if (!availableCousinades.length) throw new Error('Aucune cousinade créée. Créez-en une depuis la console globale.');
+        const selected = availableCousinades.find(x => x.slug === COUSINADE_SLUG) || availableCousinades[0];
+        activeCousinadeId = selected.id;
+        activeCousinadeSlug = selected.slug;
+        return;
+      }
+
+      const { data: event, error: eventError } = await supabaseClient
+        .from('Couz_cousinades').select('id,name,slug').eq('slug', COUSINADE_SLUG).single();
+      if (eventError || !event) throw new Error('Cousinade introuvable dans Supabase.');
+      const { data: membership, error } = await supabaseClient
+        .from('Couz_admins_famille').select('id')
+        .eq('user_id', user.id).eq('cousinade_id', event.id).maybeSingle();
+      if (error || !membership) {
+        await supabaseClient.auth.signOut();
+        throw new Error('Ce compte n’est pas administrateur de cette cousinade.');
+      }
+      currentAdminRole = 'family';
+      activeCousinadeId = event.id;
+      activeCousinadeSlug = event.slug;
+      availableCousinades = [event];
+    }
+
+    async function switchAdminCousinade(slug) {
+      if (currentAdminRole !== 'global') return;
+      const event = availableCousinades.find(x => x.slug === slug);
+      if (!event) return;
+      activeCousinadeId = event.id;
+      activeCousinadeSlug = event.slug;
+      await loadAdminHouseholds();
+      const label = document.getElementById('adminCousinadeName');
+      if (label) label.textContent = event.name;
+    }
+
+    async function createCousinadeFromAdmin() {
+      if (currentAdminRole !== 'global') return;
+      const name = prompt('Nom de la nouvelle cousinade :');
+      if (!name || !name.trim()) return;
+      const slug = (prompt('Identifiant URL (ex. famille-dupont-2028) :', name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')) || '').trim();
+      if (!slug) return;
+      const { data, error } = await supabaseClient.from('Couz_cousinades')
+        .insert({ name: name.trim(), slug }).select('id,name,slug').single();
+      if (error) return toast('Création impossible : ' + error.message);
+      availableCousinades.push(data);
+      activeCousinadeId = data.id;
+      activeCousinadeSlug = data.slug;
+      renderAdminCousinadeControls();
+      await loadAdminHouseholds();
+      toast('Cousinade créée.');
+    }
+
+    async function assignFamilyAdmin() {
+      if (currentAdminRole !== 'global' || !activeCousinadeId) return;
+      const email = prompt('Adresse e-mail du compte Supabase à nommer administrateur familial :');
+      if (!email) return;
+      const { data, error } = await supabaseClient.rpc('Couz_attribuer_admin_famille', {
+        p_email: email.trim(), p_cousinade_id: activeCousinadeId
+      });
+      if (error) return toast('Attribution impossible : ' + error.message);
+      toast('Administrateur familial ajouté.');
+    }
+
+    function renderAdminCousinadeControls() {
+      const host = document.getElementById('adminCousinadeControls');
+      if (!host) return;
+      if (currentAdminRole === 'global') {
+        host.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0">
+          <label style="margin:0">Cousinade</label>
+          <select id="adminCousinadeSelect" onchange="switchAdminCousinade(this.value)" style="max-width:320px">
+            ${availableCousinades.map(c => `<option value="${esc(c.slug)}" ${c.slug===activeCousinadeSlug?'selected':''}>${esc(c.name)}</option>`).join('')}
+          </select>
+          <button class="btn ghost small" onclick="createCousinadeFromAdmin()">＋ Nouvelle cousinade</button>
+          <button class="btn ghost small" onclick="assignFamilyAdmin()">＋ Administrateur familial</button>
+        </div>`;
+      } else {
+        const c = availableCousinades[0];
+        host.innerHTML = `<p class="lead" style="font-size:13px;margin:12px 0">Administration familiale : ${esc(c?.name || activeCousinadeSlug)}</p>`;
+      }
+    }
+    async function syncHouseholdToSupabase(f) {
+      if (!supabaseReady) return;
+      const tokenKey = 'cousinade_household_token_' + COUSINADE_SLUG + '_' + f.id;
+      let accessToken = localStorage.getItem(tokenKey);
+      if (!accessToken) {
+        accessToken = crypto.randomUUID() + crypto.randomUUID();
+        localStorage.setItem(tokenKey, accessToken);
+      }
+      const { data, error } = await supabaseClient.rpc('Couz_upsert_foyer', {
+        p_slug: COUSINADE_SLUG,
+        p_access_token: accessToken,
+        p_first_name: f.prenom,
+        p_last_name: f.nom,
+        p_spouse: f.conjoint || '',
+        p_email: f.email || '',
+        p_children: f.enfants || [],
+        p_photo_url: (typeof f.photo === 'string' && f.photo.startsWith('http')) ? f.photo : null
+      });
+      if (error) throw error;
+      f.supabase_id = data;
+      save();
+    }
+    async function migrateLocalHouseholdsToSupabase() {
+      if (!confirm(`Importer ${DB.families.length} foyer(s) actuellement présents dans le navigateur vers Supabase ?`)) return;
+      let count = 0;
+      try {
+        for (const family of DB.families) {
+          await syncHouseholdToSupabase(family);
+          count++;
+        }
+        toast(`✓ ${count} foyer(s) importé(s) dans Supabase`);
+        await loadAdminHouseholds();
+      } catch (err) {
+        toast(`Import interrompu après ${count} foyer(s) : ${err.message || err}`);
+      }
+    }
+    async function loadAdminHouseholds() {
+      const box = document.getElementById('adminHouseholds');
+      if (!box) return;
+      try {
+        requireSupabase();
+        if (!activeCousinadeId) throw new Error('Aucune cousinade sélectionnée.');
+        const { data, error } = await supabaseClient.from('Couz_foyers')
+          .select('*').eq('cousinade_id', activeCousinadeId).order('created_at', { ascending: false });
+        if (error) throw error;
+        adminHouseholds = data || [];
+        if (!adminHouseholds.length) {
+          box.innerHTML = '<p class="lead" style="font-size:13px">Aucun foyer inscrit dans Supabase pour cette cousinade.</p>';
+          return;
+        }
+        box.innerHTML = adminHouseholds.map(h => {
+          const members = [h.first_name, h.spouse, ...(Array.isArray(h.children) ? h.children : [])].filter(Boolean);
+          return `<div class="card" style="padding:14px;margin:10px 0">
+            <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
+              <div style="min-width:220px;flex:1">
+                <b>${esc(h.first_name)} ${esc(h.last_name)}</b>
+                <div style="color:var(--muted);font-size:13px;margin-top:5px">${esc(h.email || 'Sans e-mail')} · ${members.length} membre(s)</div>
+                <div style="font-size:13px;margin-top:5px">${members.map(esc).join(' · ')}</div>
+                <div style="font-size:11px;color:var(--muted);margin-top:5px">Inscrit le ${new Date(h.created_at).toLocaleString('fr-FR')}</div>
+              </div>
+              <div style="display:flex;gap:7px;flex-wrap:wrap">
+                <button class="btn ghost small" onclick="editAdminHousehold('${h.id}')">✎ Modifier</button>
+                <button class="btn danger small" onclick="deleteAdminHousehold('${h.id}')">Supprimer</button>
+              </div>
+            </div></div>`;
+        }).join('');
+      } catch (err) {
+        box.innerHTML = `<p style="color:var(--bad);font-size:13px">${esc(err.message || err)}</p>`;
+      }
+    }
+    async function editAdminHousehold(id) {
+      const h = adminHouseholds.find(x => x.id === id); if (!h) return;
+      const first = prompt('Prénom du responsable', h.first_name); if (first === null) return;
+      const last = prompt('Nom de famille', h.last_name); if (last === null) return;
+      const spouse = prompt('Conjoint(e)', h.spouse || ''); if (spouse === null) return;
+      const email = prompt('Adresse e-mail', h.email || ''); if (email === null) return;
+      const children = prompt('Enfants (un prénom par ligne)', (h.children || []).join('\n')); if (children === null) return;
+      const photo = prompt('URL de la photo du foyer (laisser vide pour aucune)', h.photo_url || ''); if (photo === null) return;
+      const { error } = await supabaseClient.from('Couz_foyers').update({
+        first_name: first.trim(), last_name: last.trim(), spouse: spouse.trim(),
+        email: email.trim(), children: children.split('\n').map(x => x.trim()).filter(Boolean),
+        photo_url: photo.trim() || null, updated_at: new Date().toISOString()
+      }).eq('id', id);
+      if (error) return toast('Erreur de modification : ' + error.message);
+      const local = DB.families.find(f => f.supabase_id === id);
+      if (local) Object.assign(local, { prenom:first.trim(), nom:last.trim(), conjoint:spouse.trim(), email:email.trim(), enfants:children.split('\n').map(x=>x.trim()).filter(Boolean) });
+      save(); await loadAdminHouseholds(); renderAdminPayments(); toast('✓ Foyer modifié');
+    }
+    async function deleteAdminHousehold(id) {
+      const h = adminHouseholds.find(x => x.id === id); if (!h) return;
+      if (!confirm(`Supprimer définitivement le foyer ${h.first_name} ${h.last_name} ?`)) return;
+      const { error } = await supabaseClient.from('Couz_foyers').delete().eq('id', id);
+      if (error) return toast('Erreur de suppression : ' + error.message);
+      DB.families = DB.families.filter(f => f.supabase_id !== id);
+      save(); await loadAdminHouseholds(); renderAdminPayments(); toast('✓ Foyer supprimé');
+    }
+
     /* ═════════ LOGIN ═════════ */
     function doLogin() {
       const v = document.getElementById('pwd').value;
@@ -898,7 +1132,7 @@
       else { document.getElementById('loginErr').style.display = 'block'; }
     }
     document.getElementById('pwd').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
-    function logout() { sessionStorage.clear(); location.reload(); }
+    async function logout() { if (supabaseClient) await supabaseClient.auth.signOut(); sessionStorage.clear(); location.reload(); }
     function openApp() {
       document.getElementById('login').style.display = 'none';
       document.getElementById('app').style.display = 'block';
@@ -906,14 +1140,20 @@
     }
 
     /* ═════════ NAVIGATION ═════════ */
-    function go(v) {
-      if (v === 'admin' && sessionStorage.getItem('cousinade_admin') !== '1') {
-        const p = prompt('🔒 Console d\'administration\nEntrez le mot de passe administrateur :');
-        if (p === DB.event.adminPassword) { sessionStorage.setItem('cousinade_admin', '1'); toast('✓ Accès administrateur accordé'); }
-        else { toast(p === null ? 'Accès admin annulé' : '✗ Mot de passe administrateur incorrect'); v = 'sondage'; }
+    async function go(v) {
+      if (v === 'admin' && !currentAdminRole) {
+        try {
+          await ensureAdminAccess();
+          sessionStorage.setItem('cousinade_admin', '1');
+          renderAdminCousinadeControls();
+          toast('✓ Accès administrateur Supabase accordé');
+        } catch (err) {
+          toast('Accès administrateur refusé : ' + (err.message || err));
+          v = 'sondage';
+        }
       }
       if (v !== 'foyer' && v !== 'sondage' && v !== 'admin' && !sessionStorage.getItem('cousinade_voted')) {
-        toast('🗳 Votez d\'abord pour la date, puis accédez au reste du site !');
+        toast('🗳 Votez d’abord pour la date, puis accédez au reste du site !');
         v = 'sondage';
       }
       document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
@@ -921,7 +1161,7 @@
       document.querySelectorAll('.navlink').forEach(b => b.classList.toggle('active', b.dataset.v === v));
       window.scrollTo({ top: 0 });
       if (v === 'menu') renderMenu(); if (v === 'photos') renderPhotos();
-      if (v === 'options') renderOptions(); if (v === 'admin') renderAdmin(); if (v === 'accueil') renderHome();
+      if (v === 'options') renderOptions(); if (v === 'admin') { renderAdmin(); await loadAdminHouseholds(); } if (v === 'accueil') renderHome();
       if (v === 'sondage') renderPoll(); if (v === 'foyer') renderFoyer();
     }
 
@@ -986,7 +1226,9 @@
       });
       const url = document.getElementById('foPhotoUrl'); if (url && url.value.trim()) f.photo = url.value.trim();
       sessionStorage.setItem('cousinade_prenom', prenom);
-      save(); renderAll(); toast('✓ Foyer enregistré — renseignez ensuite le sondage de date !');
+      save(); renderAll();
+      syncHouseholdToSupabase(f).then(() => toast('✓ Foyer enregistré' + (supabaseReady ? ' et synchronisé' : '') + ' — renseignez ensuite le sondage de date !'))
+        .catch(err => { console.error(err); toast('Foyer enregistré localement, synchronisation Supabase impossible : ' + (err.message || err)); });
     }
 
     /* ═════════ SONDAGE DATE ═════════ */
@@ -1249,8 +1491,9 @@
     /* ═════════ ADMIN ═════════ */
     function renderAdmin() {
       const e = DB.event;
+      if (currentAdminRole) renderAdminCousinadeControls();
       adTitle.value = e.title; adDate.value = e.date; adHours.value = e.hours; adPlace.value = e.place;
-      adHost.value = e.host; adPwd.value = e.password; adAdminPwd.value = e.adminPassword;
+      adHost.value = e.host; adPwd.value = e.password;
       adDeadline.value = e.deadline || ''; adPollDates.value = DB.poll.dates.join('\n');
       adPrixAdulte.value = e.prixAdulte ?? 0; adPrixEnfant.value = e.prixEnfant ?? 0;
       adRestoNom.value = e.restoNom || ''; adRestoAdresse.value = e.restoAdresse || ''; adRestoSite.value = e.restoSite || ''; adRib.value = e.rib || '';
@@ -1296,7 +1539,7 @@
     function saveAdmin() {
       DB.event = {
         title: adTitle.value, date: adDate.value, hours: adHours.value, place: adPlace.value, host: adHost.value,
-        password: adPwd.value || DB.event.password, adminPassword: adAdminPwd.value || DB.event.adminPassword,
+        password: adPwd.value || DB.event.password,
         deadline: adDeadline.value, prixAdulte: +adPrixAdulte.value || 0, prixEnfant: +adPrixEnfant.value || 0,
         restoNom: adRestoNom.value, restoAdresse: adRestoAdresse.value, restoSite: adRestoSite.value, rib: adRib.value
       };
