@@ -844,7 +844,7 @@
     const SUPABASE_ANON_KEY = 'VOTRE_CLE_PUBLISHABLE_OU_ANON'; */
     const COUSINADE_SLUG = new URLSearchParams(window.location.search).get('cousinade') || 'cousinade-2027';
     const supabaseReady = !!(window.supabase && SUPABASE_URL.startsWith('https://')
-      && !SUPABASE_URL.includes('VOTRE-PROJET') && !SUPABASE_ANON_KEY.includes('VOTRE_CLE'));
+      && !SUPABASE_URL.includes('ypzhlreiytyblbiwndoo') && !SUPABASE_ANON_KEY.includes('sb_publishable_bp8cv2cUF3vizamMePJ57Q_46ZC4H1c'));
     const supabaseClient = supabaseReady
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
       : null;
